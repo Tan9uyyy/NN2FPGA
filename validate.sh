@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 # Usage : ./validate.sh [bits]   (par défaut 8)
+# Rapports et modèles intermédiaires : build/mnist_int<bits>/
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 BITS="${1:-8}"
 IMAGE="nn2fpga-container-image"
-CONFIG="/workspace/config/mnist_zcu102_check.toml"
+NAME="mnist_int$BITS"
+BUILD="$ROOT/build/$NAME"
+CONFIG="/workspace/build/$NAME/config.toml"
 "$ROOT/.venv/bin/python" "$ROOT/src/export_onnx.py" --bits "$BITS"
+
+# Le .toml est écrit pour l'INT8 : on l'adapte au nombre de bits demandé.
+mkdir -p "$BUILD"
+sed "s/mnist_int8/$NAME/g" "$ROOT/config/mnist_zcu102_check.toml" > "$BUILD/config.toml"
+echo "Rapports : $BUILD"
 
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
     echo "Construction de l'image $IMAGE..."

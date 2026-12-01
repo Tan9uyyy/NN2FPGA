@@ -1,5 +1,6 @@
 import argparse
 import time
+from pathlib import Path
 
 import numpy as np
 import onnxruntime as ort
@@ -44,22 +45,40 @@ def main():
         "--samples", type=int,
         help="Nombre d'images de test (par défaut : tout MNIST).",
     )
+    parser.add_argument(
+        "--model", type=Path,
+        help="Modèle ONNX à exécuter (défaut : models/mnist_int<bits>.onnx). "
+             "Sur la carte : nn2FPGA_mnist_int<bits>.onnx.",
+    )
+    parser.add_argument(
+        "--custom-op", type=Path,
+        help="Bibliothèque libnn2fpga_customop.so : exécute le modèle sur le FPGA. "
+             "Sans option : CPU.",
+    )
     args = parser.parse_args()
     if args.samples is not None and args.samples <= 0:
         parser.error("--samples doit être strictement positif.")
 
-    model_path = MODELS_DIR / f"mnist_int{args.bits}.onnx"
+    if args.custom_op is not None and args.model is None:
+        parser.error("--custom-op demande aussi --model (le modèle nn2FPGA_*.onnx généré).")
+    model_path = args.model or MODELS_DIR / f"mnist_int{args.bits}.onnx"
     if not model_path.is_file():
-        parser.error(f"Modèle absent : exporte d'abord le modèle INT{args.bits}.")
+        parser.error(f"Modèle absent ({model_path}) : exporte ou compile d'abord le modèle.")
+    if args.custom_op is not None and not args.custom_op.is_file():
+        parser.error(f"Bibliothèque absente : {args.custom_op}")
 
     session_options = ort.SessionOptions()
     session_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+    if args.custom_op is not None:
+        # La création de la session programme alors le FPGA.
+        session_options.register_custom_ops_library(str(args.custom_op.resolve()))
     session = ort.InferenceSession(
         str(model_path),
         sess_options=session_options,
         providers=["CPUExecutionProvider"],
     )
     input_name = session.get_inputs()[0].name
+    print(f"Modèle : {model_path} | Mode : {'FPGA' if args.custom_op else 'CPU'}")
     test_loader = mnist_dataloader(args.samples)
 
     total_correct = 0
