@@ -3,7 +3,7 @@
 [project]
 top_name     = "mnist_int8"
 onnx_path    = "/workspace/models/mnist_int8_qonnx.onnx"
-project_root = "/tmp/nn2fpga_check/mnist_int8"
+project_root = "/workspace/build/mnist_int8"
 hls_version  = 2024.2
 
 [platform]
